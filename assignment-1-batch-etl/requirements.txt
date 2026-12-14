@@ -1,0 +1,7 @@
+prefect>=3.0
+pyarrow>=17.0
+pandas>=2.2
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+streamlit>=1.40
+pytest>=8.0

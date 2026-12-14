@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & local config
+.env
+
+# Downloaded datasets & runtime logs
+assignment-1-batch-etl/data/
+assignment-1-batch-etl/logs/
+*.part
+
+# Local tool / OS artifacts
+.prefect/
+.DS_Store
+.vscode/
+.idea/
