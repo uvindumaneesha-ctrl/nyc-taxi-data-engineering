@@ -1,0 +1,236 @@
+{
+  "uid": "nyc-taxi-streaming",
+  "title": "NYC Yellow Taxi - Real-Time Streaming & Kafka Observability",
+  "tags": ["kafka", "streaming", "nyc-taxi", "timescaledb"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "1. Kafka Cluster Health",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Active Kafka Brokers",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "targets": [
+        { "expr": "kafka_brokers", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 2 },
+              { "color": "green", "value": 3 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Topic Partitions (taxi-trips-stream)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "targets": [
+        { "expr": "kafka_topic_partitions{topic=\"taxi-trips-stream\"}", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 6 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Under-Replicated Partitions",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "targets": [
+        { "expr": "sum(kafka_topic_partition_under_replicated_partition{topic=\"taxi-trips-stream\"})", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Paused Partitions (Backpressure)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "targets": [
+        { "expr": "taxi_consumer_paused_partitions", "refId": "A" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "2. Consumer Lag & Backpressure",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "collapsed": false
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Consumer Group Lag by Partition",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 6 },
+      "targets": [
+        {
+          "expr": "kafka_consumergroup_lag{consumergroup=\"nyc-taxi-window-consumer\", topic=\"taxi-trips-stream\"}",
+          "legendFormat": "partition {{partition}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0 }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Total Consumer Lag vs. In-Flight Buffer",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 6 },
+      "targets": [
+        {
+          "expr": "sum(kafka_consumergroup_lag{consumergroup=\"nyc-taxi-window-consumer\", topic=\"taxi-trips-stream\"})",
+          "legendFormat": "total_kafka_lag",
+          "refId": "A"
+        },
+        {
+          "expr": "taxi_consumer_in_flight_records",
+          "legendFormat": "in_flight_buffered_records",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0 }
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "3. Pipeline Throughput, Out-of-Order Events & Latency",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 },
+      "collapsed": false
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Pipeline Throughput (Events / Sec)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 14 },
+      "targets": [
+        {
+          "expr": "sum(rate(taxi_producer_events_published_total{status=\"delivered\"}[1m]))",
+          "legendFormat": "producer_delivered_eps",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(taxi_consumer_events_consumed_total[1m])",
+          "legendFormat": "consumer_committed_eps",
+          "refId": "B"
+        },
+        {
+          "expr": "taxi_producer_target_rate_eps",
+          "legendFormat": "target_producer_eps",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "min": 0 }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Sliding Window Upserts & Late Event Arrivals (/sec)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 14 },
+      "targets": [
+        {
+          "expr": "rate(taxi_consumer_windows_upserted_total[1m])",
+          "legendFormat": "window_rows_upserted_per_sec",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(taxi_consumer_late_events_total{disposition=\"within_watermark\"}[1m])",
+          "legendFormat": "late_within_watermark_per_sec",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(taxi_consumer_late_events_total{disposition=\"beyond_watermark\"}[1m])",
+          "legendFormat": "late_beyond_watermark_per_sec",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "min": 0 }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "P95 Latency: Kafka Delivery vs. TimescaleDB Batch Flush",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 21 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(taxi_producer_delivery_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p95_kafka_delivery_sec",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(taxi_consumer_db_flush_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p95_timescaledb_flush_sec",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "min": 0 }
+      }
+    }
+  ]
+}
