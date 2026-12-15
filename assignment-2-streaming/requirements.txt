@@ -1,0 +1,6 @@
+confluent-kafka>=2.6
+psycopg[binary]>=3.2
+pyarrow>=17.0
+python-dotenv>=1.0
+prometheus-client>=0.21
+pytest>=8.0

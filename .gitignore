@@ -17,3 +17,8 @@ assignment-1-batch-etl/logs/
 .DS_Store
 .vscode/
 .idea/
+# Assignment 2 runtime artifacts
+assignment-2-streaming/.venv/
+assignment-2-streaming/.env
+assignment-2-streaming/data/
+assignment-2-streaming/logs/

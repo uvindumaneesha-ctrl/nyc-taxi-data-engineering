@@ -1,0 +1,123 @@
+x-kafka-common: &kafka-common
+  image: apache/kafka:3.9.0
+  restart: unless-stopped
+  environment: &kafka-common-env
+    KAFKA_PROCESS_ROLES: broker,controller
+    KAFKA_CLUSTER_ID: M0U3OEVBNTcwNTJENDM2Qg
+    KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+    KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+    KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+    KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+    KAFKA_LOG_DIRS: /var/lib/kafka/data
+    KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+    KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+    KAFKA_MIN_INSYNC_REPLICAS: 2
+    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    KAFKA_LOG_RETENTION_HOURS: 24
+    KAFKA_HEAP_OPTS: "-Xmx384M -Xms256M"
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+    interval: 10s
+    timeout: 10s
+    retries: 12
+    start_period: 15s
+
+services:
+  kafka-1:
+    <<: *kafka-common
+    container_name: taxi_kafka_1
+    hostname: kafka-1
+    ports:
+      - "127.0.0.1:19092:19092"
+    environment:
+      <<: *kafka-common-env
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:29092,EXTERNAL://127.0.0.1:19092
+    volumes:
+      - kafka_1_data:/var/lib/kafka/data
+
+  kafka-2:
+    <<: *kafka-common
+    container_name: taxi_kafka_2
+    hostname: kafka-2
+    ports:
+      - "127.0.0.1:19093:19092"
+    environment:
+      <<: *kafka-common-env
+      KAFKA_NODE_ID: 2
+      KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:29092,EXTERNAL://127.0.0.1:19093
+    volumes:
+      - kafka_2_data:/var/lib/kafka/data
+
+  kafka-3:
+    <<: *kafka-common
+    container_name: taxi_kafka_3
+    hostname: kafka-3
+    ports:
+      - "127.0.0.1:19094:19092"
+    environment:
+      <<: *kafka-common-env
+      KAFKA_NODE_ID: 3
+      KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:29092,EXTERNAL://127.0.0.1:19094
+    volumes:
+      - kafka_3_data:/var/lib/kafka/data
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    container_name: taxi_kafka_init
+    restart: "no"
+    depends_on:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-taxi-trips-stream}
+      KAFKA_PARTITIONS: ${KAFKA_PARTITIONS:-6}
+      KAFKA_REPLICATION_FACTOR: ${KAFKA_REPLICATION_FACTOR:-3}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        BOOTSTRAP="kafka-1:29092,kafka-2:29092,kafka-3:29092"
+        echo "Creating topic '$${KAFKA_TOPIC}' (partitions=$${KAFKA_PARTITIONS}, rf=$${KAFKA_REPLICATION_FACTOR})..."
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$${BOOTSTRAP}" \
+          --create --if-not-exists \
+          --topic "$${KAFKA_TOPIC}" \
+          --partitions "$${KAFKA_PARTITIONS}" \
+          --replication-factor "$${KAFKA_REPLICATION_FACTOR}" \
+          --config min.insync.replicas=2
+        echo "Topic metadata:"
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$${BOOTSTRAP}" \
+          --describe --topic "$${KAFKA_TOPIC}"
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: taxi_timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${TIMESCALE_USER:-stream_user}
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:-stream_pass_local}
+      POSTGRES_DB: ${TIMESCALE_DB:-nyc_taxi_stream}
+    ports:
+      - "127.0.0.1:${TIMESCALE_PORT:-5433}:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  kafka_1_data:
+  kafka_2_data:
+  kafka_3_data:
+  timescale_data:
